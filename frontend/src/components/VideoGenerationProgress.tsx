@@ -23,6 +23,7 @@ interface JobStatusResponse {
 
 export const VideoGenerationProgress: React.FC<{ jobId: string; onComplete?: () => void }> = ({ jobId, onComplete }) => {
   const [job, setJob] = useState<JobStatusResponse | null>(null);
+  const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
 
   useEffect(() => {
     if (!jobId) return;
@@ -30,7 +31,7 @@ export const VideoGenerationProgress: React.FC<{ jobId: string; onComplete?: () 
 
     const interval = setInterval(async () => {
       try {
-        const res = await fetch(`http://localhost:8000/api/jobs/${jobId}/status`);
+        const res = await fetch(`${backendUrl}/api/jobs/${jobId}/status`);
         const data: JobStatusResponse = await res.json();
         setJob(data);
 
@@ -123,7 +124,7 @@ export const VideoGenerationProgress: React.FC<{ jobId: string; onComplete?: () 
           <p className="text-green-400 text-sm font-semibold mb-2">🎉 Video Generation Complete!</p>
           <video
             controls
-            src={`http://localhost:8000${job.video_url}`}
+            src={`${backendUrl}${job.video_url}`}
             className="w-full rounded-lg border border-slate-700 shadow-md"
           />
         </div>

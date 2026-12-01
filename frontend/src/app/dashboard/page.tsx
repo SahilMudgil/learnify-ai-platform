@@ -407,21 +407,27 @@ export default function DashboardPage() {
           </div>
 
           {loadingLessons ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="p-6 rounded-2xl bg-slate-900/40 border border-slate-800/80 space-y-4 animate-pulse"
-                >
-                  <div className="flex justify-between items-center">
-                    <div className="w-20 h-5 bg-slate-800 rounded-full" />
-                    <div className="w-16 h-4 bg-slate-800 rounded" />
+            <div className="space-y-4">
+              <div className="flex items-center gap-2 text-xs text-cyan-400/90 font-mono bg-cyan-500/5 border border-cyan-500/20 px-4 py-2.5 rounded-xl">
+                <span className="w-2 h-2 rounded-full bg-cyan-400 animate-ping" />
+                <span>Connecting to cloud backend... (Free server wake-up can take 30–50s on first visit)</span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="p-6 rounded-2xl bg-slate-900/40 border border-slate-800/80 space-y-4 animate-pulse"
+                  >
+                    <div className="flex justify-between items-center">
+                      <div className="w-20 h-5 bg-slate-800 rounded-full" />
+                      <div className="w-16 h-4 bg-slate-800 rounded" />
+                    </div>
+                    <div className="w-3/4 h-6 bg-slate-800 rounded" />
+                    <div className="w-full h-12 bg-slate-800/60 rounded" />
+                    <div className="w-full h-10 bg-slate-800 rounded-xl mt-4" />
                   </div>
-                  <div className="w-3/4 h-6 bg-slate-800 rounded" />
-                  <div className="w-full h-12 bg-slate-800/60 rounded" />
-                  <div className="w-full h-10 bg-slate-800 rounded-xl mt-4" />
-                </div>
-              ))}
+                ))}
+              </div>
             </div>
           ) : filteredLessons.length === 0 ? (
             <div className="p-12 text-center rounded-3xl bg-slate-900/40 border border-slate-800/80 space-y-4">

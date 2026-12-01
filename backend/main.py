@@ -39,11 +39,21 @@ app = FastAPI(title="Agentic AI Platform API")
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=[
+        "http://localhost:3000",
+        "https://sahil-learnify.vercel.app",
+        "https://learnify-ai-platform-mu.vercel.app",
+    ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+@app.get("/")
+@app.get("/health")
+def health_check():
+    return {"status": "ok", "service": "Learnify AI API"}
 
 # --- SERVE STATIC VIDEO FILES (NEW FIX) ---
 os.makedirs("static/videos", exist_ok=True)

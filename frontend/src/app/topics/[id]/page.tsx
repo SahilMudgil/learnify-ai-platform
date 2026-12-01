@@ -696,7 +696,7 @@ function TopicViewerContent({
             <video
               controls
               controlsList="nodownload"
-              src={`http://localhost:8000${data.video_url}`}
+              src={`${process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000"}${data.video_url}`}
               onError={() => setVideoError(true)}
               className="w-full h-full object-contain"
             />
