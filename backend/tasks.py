@@ -106,10 +106,17 @@ def execute_single_lesson_subpipeline(topic_id: str, title: str, difficulty: str
     notify_step("tts", "Synthesizing Neural Voiceovers & Measuring Audio Cadence...")
     synced_scenes = process_tts_and_sync_scenes(topic_id, scene_plan)
 
-    # 5. Remotion 1080p Video Rendering
+    # 5. Remotion 1080p Video Rendering (graceful fallback if headless Chromium/Node unavailable on cloud host)
     notify_step("rendering", "Rendering 1080p Animated Video in Remotion...")
-    output_mp4 = render_remotion_from_synced_scenes(topic_id, synced_scenes)
-    video_relative_url = f"/static/videos/narrated_video_{topic_id}.mp4"
+    output_mp4 = None
+    video_relative_url = None
+    render_status = "completed"
+    try:
+        output_mp4 = render_remotion_from_synced_scenes(topic_id, synced_scenes)
+        video_relative_url = f"/static/videos/narrated_video_{topic_id}.mp4"
+    except Exception as render_err:
+        print(f"[Remotion Fallback Notice] Video rendering skipped/unavailable in this environment: {render_err}", flush=True)
+        render_status = "unavailable"
 
     # 6. Save complete entities to PostgreSQL database
     db = SessionLocal()
@@ -180,14 +187,14 @@ def execute_single_lesson_subpipeline(topic_id: str, title: str, difficulty: str
                 video_url=video_relative_url,
                 script_text=video_script_text,
                 scene_plan_json=synced_scenes,
-                render_status="completed"
+                render_status=render_status
             )
             db.add(db_video)
         else:
             db_video.video_url = video_relative_url
             db_video.script_text = video_script_text
             db_video.scene_plan_json = synced_scenes
-            db_video.render_status = "completed"
+            db_video.render_status = render_status
 
         # Create or Update Quiz
         db_quiz = db.query(Quiz).filter(Quiz.lesson_id == topic_id).first()

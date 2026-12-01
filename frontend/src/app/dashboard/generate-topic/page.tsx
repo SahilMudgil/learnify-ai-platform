@@ -7,13 +7,14 @@ import Link from "next/link";
 import { VideoGenerationProgress } from "../../../components/VideoGenerationProgress";
 
 function GenerateTopicForm() {
-  const { user } = useUser();
+  const { user, isLoaded } = useUser();
   const router = useRouter();
   const searchParams = useSearchParams();
 
   const [topic, setTopic] = useState("");
   const [loading, setLoading] = useState(false);
   const [statusText, setStatusText] = useState("");
+  const [errorText, setErrorText] = useState("");
   const [jobId, setJobId] = useState<string | null>(null);
   const [targetTopicId, setTargetTopicId] = useState("");
 
@@ -24,10 +25,15 @@ function GenerateTopicForm() {
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!topic.trim() || !user) return;
+    setErrorText("");
+    if (!topic.trim()) return;
+    if (!isLoaded) {
+      setErrorText("Authentication is still loading. Please wait a second and try again.");
+      return;
+    }
 
     setLoading(true);
-    setStatusText("Initializing autonomous background pipeline...");
+    setStatusText("Initializing autonomous background pipeline (may take 30–50s if free server is waking up)...");
 
     try {
       const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://localhost:8000";
@@ -50,14 +56,18 @@ function GenerateTopicForm() {
         })
       });
 
-      if (!res.ok) throw new Error("Failed to start job");
+      if (!res.ok) {
+        const errBody = await res.text().catch(() => "");
+        throw new Error(`Server returned ${res.status}${errBody ? `: ${errBody}` : ""}`);
+      }
 
       const data = await res.json();
       setJobId(data.job_id);
 
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      setStatusText("Failed to initialize topic generation.");
+      setErrorText(err?.message || "Failed to connect to backend server. Please verify Render is deployed and awake.");
+      setStatusText("");
     } finally {
       setLoading(false);
     }
@@ -125,6 +135,12 @@ function GenerateTopicForm() {
 
           {loading && (
             <p className="text-xs text-center text-cyan-400 animate-pulse">{statusText}</p>
+          )}
+
+          {errorText && (
+            <div className="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-xs text-rose-300 text-center">
+              ❌ {errorText}
+            </div>
           )}
         </form>
       ) : (
