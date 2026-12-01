@@ -1,11 +1,13 @@
 import os
 import asyncio
+import shutil
 import subprocess
 import wave
 import edge_tts
 from mutagen.mp3 import MP3
 
 PUBLIC_AUDIO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../../video-engine/public/audio"))
+STATIC_AUDIO_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "../static/audio"))
 
 def _generate_offline_windows_sapi(text: str, output_path: str) -> float:
     """Fallback: Generates offline WAV audio using Windows native SpeechSynthesizer."""
@@ -31,8 +33,10 @@ def _generate_offline_windows_sapi(text: str, output_path: str) -> float:
 async def generate_scene_audio_async(scene_id: str, narration_text: str, topic_id: str, sem: asyncio.Semaphore) -> tuple[str | None, float]:
     """Generates TTS audio file with retries and automatic offline/cadence fallback."""
     os.makedirs(PUBLIC_AUDIO_DIR, exist_ok=True)
+    os.makedirs(STATIC_AUDIO_DIR, exist_ok=True)
     
     file_name = f"narration_{topic_id}_scene_{scene_id}.mp3"
+    static_path = os.path.join(STATIC_AUDIO_DIR, file_name)
     full_path = os.path.join(PUBLIC_AUDIO_DIR, file_name)
     voice = os.getenv("TTS_VOICE", "en-US-GuyNeural")
 
@@ -41,10 +45,14 @@ async def generate_scene_audio_async(scene_id: str, narration_text: str, topic_i
         for attempt in range(1, 4):
             try:
                 communicate = edge_tts.Communicate(narration_text, voice, rate="+0%", pitch="+0Hz")
-                await communicate.save(full_path)
+                await communicate.save(static_path)
                 
-                if os.path.exists(full_path) and os.path.getsize(full_path) > 0:
-                    audio = MP3(full_path)
+                if os.path.exists(static_path) and os.path.getsize(static_path) > 0:
+                    try:
+                        shutil.copy2(static_path, full_path)
+                    except Exception:
+                        pass
+                    audio = MP3(static_path)
                     duration_sec = round(audio.info.length, 2)
                     return f"audio/{file_name}", duration_sec
             except Exception as ex:
@@ -53,16 +61,47 @@ async def generate_scene_audio_async(scene_id: str, narration_text: str, topic_i
 
     # 2. Secondary Fallback: Windows SAPI Offline Speech (0 network required)
     wav_file_name = f"narration_{topic_id}_scene_{scene_id}.wav"
-    wav_full_path = os.path.join(PUBLIC_AUDIO_DIR, wav_file_name)
+    wav_full_path = os.path.join(STATIC_AUDIO_DIR, wav_file_name)
     print(f"[TTS Fallback] Activating Windows offline SAPI synthesizer for scene {scene_id}...")
     sapi_dur = _generate_offline_windows_sapi(narration_text, wav_full_path)
     if sapi_dur > 0:
+        try:
+            shutil.copy2(wav_full_path, os.path.join(PUBLIC_AUDIO_DIR, wav_file_name))
+        except Exception:
+            pass
         return f"audio/{wav_file_name}", sapi_dur
 
     # 3. Tertiary Safe Cadence Fallback (Guarantees Celery NEVER crashes)
     estimated_duration = max(4.0, round(len(narration_text.split()) / 2.5, 2))
     print(f"[TTS Fallback] Using estimated cadence ({estimated_duration}s) for scene {scene_id}.")
     return None, estimated_duration
+
+
+async def ensure_scene_audio_file(topic_id: str, scene_id: str, narration_text: str) -> str | None:
+    """Returns path to existing audio file or synthesizes it on-demand via Edge-TTS."""
+    os.makedirs(STATIC_AUDIO_DIR, exist_ok=True)
+    mp3_path = os.path.join(STATIC_AUDIO_DIR, f"narration_{topic_id}_scene_{scene_id}.mp3")
+    if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 0:
+        return mp3_path
+
+    wav_path = os.path.join(STATIC_AUDIO_DIR, f"narration_{topic_id}_scene_{scene_id}.wav")
+    if os.path.exists(wav_path) and os.path.getsize(wav_path) > 0:
+        return wav_path
+
+    if not narration_text or not narration_text.strip():
+        return None
+
+    voice = os.getenv("TTS_VOICE", "en-US-GuyNeural")
+    for attempt in range(1, 3):
+        try:
+            communicate = edge_tts.Communicate(narration_text.strip(), voice, rate="+0%", pitch="+0Hz")
+            await communicate.save(mp3_path)
+            if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 0:
+                return mp3_path
+        except Exception as ex:
+            print(f"[TTS On-Demand Warning] attempt {attempt}/2 failed for {topic_id} scene {scene_id}: {ex}")
+            await asyncio.sleep(0.5)
+    return None
 
 async def _generate_all_scenes_audio(topic_id: str, scenes: list[dict]) -> list[tuple[str | None, float]]:
     sem = asyncio.Semaphore(3)  # Max 3 concurrent requests to avoid DNS/handshake spikes

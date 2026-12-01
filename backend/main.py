@@ -6,6 +6,7 @@ import json
 from typing import Optional, List, Dict, Any
 from fastapi import FastAPI, Depends, HTTPException, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles # <-- NEW IMPORT
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
@@ -409,7 +410,7 @@ def list_all_topics(standalone_only: bool = True, user_id: Optional[str] = None,
         
         has_video = False
         video_url = None
-        if video and video.video_url:
+        if video and (video.video_url or (isinstance(video.scene_plan_json, list) and len(video.scene_plan_json) > 0)):
             video_url = video.video_url
             has_video = True
             
@@ -466,11 +467,41 @@ def get_topic(lesson_id: str, db: Session = Depends(get_db)):
         "learning_objectives": content.learning_objectives_json if content else [],
         "video_script": video.script_text if video else "",
         "video_url": video.video_url if video else None,
+        "render_status": video.render_status if video else None,
+        "scene_plan": video.scene_plan_json if (video and isinstance(video.scene_plan_json, list)) else [],
         "quiz": quiz_questions,
         "verification_score": content.verification_score if content else None,
         "verification_report": content.verification_report_json if content else None,
         "judge_model": content.judge_model if content else None
     }
+
+
+@app.get("/api/audio/{topic_id}/{scene_id}")
+async def get_scene_audio(topic_id: str, scene_id: str, db: Session = Depends(get_db)):
+    """
+    Serves the TTS narration audio for a given topic & scene.
+    If ephemeral cloud storage lost the MP3 after restart, regenerates it on demand from Neon DB.
+    """
+    from services.tts_service import STATIC_AUDIO_DIR, ensure_scene_audio_file
+
+    mp3_path = os.path.join(STATIC_AUDIO_DIR, f"narration_{topic_id}_scene_{scene_id}.mp3")
+    if os.path.exists(mp3_path) and os.path.getsize(mp3_path) > 0:
+        return FileResponse(mp3_path, media_type="audio/mpeg")
+
+    video = db.query(models.Video).filter(models.Video.lesson_id == topic_id).first()
+    narration_text = ""
+    if video and isinstance(video.scene_plan_json, list):
+        for sc in video.scene_plan_json:
+            if str(sc.get("scene_id")) == str(scene_id):
+                narration_text = sc.get("narration", "")
+                break
+
+    audio_path = await ensure_scene_audio_file(topic_id, scene_id, narration_text)
+    if not audio_path or not os.path.exists(audio_path):
+        raise HTTPException(status_code=404, detail="Scene audio unavailable")
+
+    media_type = "audio/wav" if audio_path.endswith(".wav") else "audio/mpeg"
+    return FileResponse(audio_path, media_type=media_type)
 
 @app.delete("/api/topics/{lesson_id}")
 def delete_topic(lesson_id: str, db: Session = Depends(get_db)):

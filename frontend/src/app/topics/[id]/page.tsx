@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { LiveVideoPlayer, SyncedSceneData } from "../../../components/remotion/LiveVideoPlayer";
 
 interface CourseLesson {
   id: string;
@@ -44,6 +45,8 @@ interface TopicData {
   learning_objectives: string[];
   video_script: string;
   video_url?: string | null;
+  render_status?: string | null;
+  scene_plan?: SyncedSceneData[];
   quiz: Array<{
     question: string;
     options: string[];
@@ -673,7 +676,7 @@ function TopicViewerContent({
       </section>
 
       {/* Cinema Video Player Section */}
-      {data.video_url ? (
+      {data.video_url && !videoError ? (
         <section className="p-6 sm:p-8 bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 transition-all duration-300 rounded-3xl shadow-2xl space-y-4 relative overflow-hidden backdrop-blur-2xl">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="flex items-center gap-3">
@@ -700,27 +703,41 @@ function TopicViewerContent({
               onError={() => setVideoError(true)}
               className="w-full h-full object-contain"
             />
-            {videoError && (
-              <div className="absolute inset-0 bg-slate-950/90 backdrop-blur-md flex flex-col items-center justify-center p-6 text-center z-10 space-y-3">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-2xl">
-                  ⚙️
-                </div>
-                <h3 className="text-base font-bold text-white">Video Rendering in Progress</h3>
-                <p className="text-xs text-slate-400 max-w-md">
-                  The 1080p animated video for this lesson is currently being rendered in Remotion. Please wait a moment and reload.
-                </p>
-                <button
-                  onClick={() => { setVideoError(false); window.location.reload(); }}
-                  className="px-4 py-2 rounded-xl bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/40 text-cyan-300 text-xs font-semibold transition"
-                >
-                  Reload Video Player ↻
-                </button>
-              </div>
-            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between text-xs text-slate-400 px-2 pt-1 gap-2">
             <span>💡 Tip: Subtitles are rendered directly in the lower-third for effortless visual tracking.</span>
+            <button
+              onClick={() => handleSendMessage(`Can you explain the visual animation in ${data.title} in simpler terms?`)}
+              className="text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer underline transition"
+            >
+              Ask AI Tutor about this video →
+            </button>
+          </div>
+        </section>
+      ) : data.scene_plan && data.scene_plan.length > 0 ? (
+        <section className="p-6 sm:p-8 bg-slate-900/80 border border-slate-800 hover:border-cyan-500/40 transition-all duration-300 rounded-3xl shadow-2xl space-y-4 relative overflow-hidden backdrop-blur-2xl">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3">
+              <span className="flex h-3 w-3 relative">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-cyan-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-cyan-500" />
+              </span>
+              <h2 className="text-xl sm:text-2xl font-bold text-white tracking-wide">
+                Educational Animated Video
+              </h2>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="text-xs px-3 py-1.5 bg-slate-950/90 text-cyan-300 border border-slate-800 rounded-xl font-mono">
+                🎬 Live 1080p Remotion Studio • Guy Neural Voice
+              </span>
+            </div>
+          </div>
+
+          <LiveVideoPlayer topicId={resolvedParams.id} scenes={data.scene_plan} />
+
+          <div className="flex flex-wrap items-center justify-between text-xs text-slate-400 px-2 pt-1 gap-2">
+            <span>💡 Tip: Press Play to stream real-time 1080p Remotion animations with synchronized neural voiceover.</span>
             <button
               onClick={() => handleSendMessage(`Can you explain the visual animation in ${data.title} in simpler terms?`)}
               className="text-cyan-400 hover:text-cyan-300 font-semibold cursor-pointer underline transition"
